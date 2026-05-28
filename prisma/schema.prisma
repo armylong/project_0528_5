@@ -1,0 +1,127 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum BookingStatus {
+  booked
+  cancelled
+  checked_in
+  finished
+}
+
+enum VisitorCodeStatus {
+  active
+  used
+  expired
+  revoked
+}
+
+enum UserRole {
+  employee
+  admin
+  security
+}
+
+model user_account {
+  id            String    @id @default(cuid())
+  username      String    @unique
+  password_hash String
+  name          String
+  role          UserRole  @default(employee)
+  email         String?
+  department    String?
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+  
+  bookings      room_booking[]
+  audit_logs    audit_log[]
+  
+  @@map("user_account")
+}
+
+model meeting_room {
+  id            String    @id @default(cuid())
+  name          String
+  floor         String
+  capacity      Int
+  equipment     String?
+  description   String?
+  is_active     Boolean   @default(true)
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+  
+  bookings      room_booking[]
+  
+  @@unique([name, floor])
+  @@map("meeting_room")
+}
+
+model room_booking {
+  id             String     @id @default(cuid())
+  room_id        String
+  user_id        String
+  title          String
+  description    String?
+  start_time     DateTime
+  end_time       DateTime
+  status         BookingStatus @default(booked)
+  created_at     DateTime   @default(now())
+  updated_at     DateTime   @updatedAt
+  
+  room           meeting_room @relation(fields: [room_id], references: [id], onDelete: Cascade)
+  user           user_account @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  visitors       visitor_invite[]
+  checkin_logs   checkin_log[]
+  
+  @@map("room_booking")
+}
+
+model visitor_invite {
+  id              String              @id @default(cuid())
+  booking_id      String
+  visitor_name    String
+  visitor_phone   String
+  visitor_company String?
+  visitor_code    String              @unique
+  code_status     VisitorCodeStatus   @default(active)
+  code_expires_at DateTime
+  created_at      DateTime            @default(now())
+  updated_at      DateTime            @updatedAt
+  
+  booking         room_booking        @relation(fields: [booking_id], references: [id], onDelete: Cascade)
+  checkin_logs    checkin_log[]
+  
+  @@map("visitor_invite")
+}
+
+model checkin_log {
+  id              String    @id @default(cuid())
+  booking_id      String
+  visitor_id      String?
+  checkin_time    DateTime  @default(now())
+  checked_in_by   String?
+  
+  booking         room_booking @relation(fields: [booking_id], references: [id], onDelete: Cascade)
+  visitor         visitor_invite? @relation(fields: [visitor_id], references: [id], onDelete: SetNull)
+  
+  @@map("checkin_log")
+}
+
+model audit_log {
+  id              String    @id @default(cuid())
+  user_id         String?
+  action          String
+  resource_type   String
+  resource_id     String?
+  details         String?
+  created_at      DateTime  @default(now())
+  
+  user            user_account? @relation(fields: [user_id], references: [id], onDelete: SetNull)
+  
+  @@map("audit_log")
+}
